@@ -56,7 +56,8 @@ public class CompletionProvider {
 	}
 
 	/**
-	 * Метод завершения для имен пользователей в запросе статуса пользователя.
+	 * Метод завершения для имен пользователей в запросе статуса пользователя
+     * URI COMPLETION
 	 */
 	@McpComplete(uri = "user-status://{username}")
 	public List<String> completeUsername(String usernamePrefix) {
@@ -71,6 +72,10 @@ public class CompletionProvider {
 		return usernames.stream().filter(username -> username.toLowerCase().startsWith(prefix)).toList();
 	}
 
+    /**
+     * Метод завершения для имен пользователей в запросе статуса пользователя
+     * PROMPT COMPLETION
+     */
 	@McpComplete(prompt = "personalized-message")
 	public List<String> completeName(String name) {
 		String prefix = name.toLowerCase();

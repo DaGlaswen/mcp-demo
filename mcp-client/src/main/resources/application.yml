@@ -1,22 +1,30 @@
 spring:
   application:
-    name: mcp
-  main:
-    web-application-type: none
+    name: mcp-client
+#  main:
+#    web-application-type: none
   ai:
+    openai:
+      api-key: "OTZhYWNlNTItMjkzMC00YWNkLTgxN2MtNTBjOGNkNjViNjM1.dc682f2721e30899a681e4f3fcd516c1"
+      base-url: https://foundation-models.api.cloud.ru
+      chat:
+        options:
+          model: "openai/gpt-oss-120b"
     mcp:
       client:
-        request-timeout: 5m
+        request-timeout: 10s
+#        stdio:
+#          servers-configuration: classpath:mcp-servers.json
         streamable-http:
           connections:
             server1:
               url: http://localhost:8080
             # server2:
             #   url: http://localhost:8081
-        # sse:
-        #   connections:
-        #     server1:
-        #       url: http://localhost:8080
+#        sse:
+#          connections:
+#            server2:
+#              url: http://localhost:8080
         # toolcallback:
         #   enabled: false
 
@@ -24,3 +32,7 @@ logging:
   level:
     io.modelcontextprotocol.client: WARN
     io.modelcontextprotocol.spec: WARN
+
+
+server:
+  port: 8082

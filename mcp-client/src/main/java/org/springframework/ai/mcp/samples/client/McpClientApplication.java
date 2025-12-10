@@ -18,6 +18,7 @@ package org.springframework.ai.mcp.samples.client;
 import java.util.List;
 import java.util.Map;
 
+import io.modelcontextprotocol.spec.McpSchema;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -44,7 +45,7 @@ public class McpClientApplication {
 	private static final Logger logger = LoggerFactory.getLogger(McpClientApplication.class);
 
 	public static void main(String[] args) {
-		SpringApplication.run(McpClientApplication.class, args).close();
+		SpringApplication.run(McpClientApplication.class, args);
 	}
 
 	@Bean
@@ -54,20 +55,37 @@ public class McpClientApplication {
 		return args -> {
 
 			for (McpSyncClient mcpClient : mcpClients) {
-				logger.info(">>> MCP Client: {}", mcpClient.getClientInfo());
+				logger.info("MCP Client: {}", mcpClient.getClientInfo());
 
-				// Call a tool that sends progress notifications
-				CallToolRequest toolRequest = CallToolRequest.builder()
-						.name("tool1")
-						.arguments(Map.of("input", "test input"))
-						.progressToken(666)
+                logger.info("ТУЛЫ: {}", mcpClient.listTools());
+                logger.info("РЕСУРСЫ: {}", mcpClient.listResources());
+                logger.info("ПРОМПТЫ: {}", mcpClient.listPrompts());
+
+                CallToolRequest toolRequest;
+                CallToolResult toolResponse;
+
+                // Вызываем tool на получение погоды=)
+                toolRequest = CallToolRequest.builder()
+                        .name("getTemperature")
+                        .arguments(Map.of("latitude", "47.6062", "longitude", "-122.3321", "city", "Seattle"))
+                        .build();
+                toolResponse = mcpClient.callTool(toolRequest);
+                logger.info("Ответ на вызов tool getTemperature: {}", toolResponse);
+
+
+				// Вызываем тестовый tool, чтобы протестировать работу mcp sampling и elicitation
+				toolRequest = CallToolRequest.builder()
+						.name("test_tool_2")
+						.arguments(Map.of("input", "тест"))
+						.progressToken(666124312) // Уникальный токен для идентификации конкретного процесса, по которому будет вестись учет прогресса
 						.build();
-				CallToolResult response = mcpClient.callTool(toolRequest);
-				logger.info("Tool response: {}", response);
+				toolResponse = mcpClient.callTool(toolRequest);
+				logger.info("Ответ от test_tool_2: {}", toolResponse);
 
+                // Запрос на nameCompletion с передачей promptReference
 				CompleteResult nameCompletion = mcpClient.completeCompletion(
 					new CompleteRequest(
-						new PromptReference("personalized-message"), 
+						new PromptReference("personalized-message"),
 						new CompleteArgument("name", "J")));
 
 				logger.info("Name completions: {}", nameCompletion.completion());
@@ -78,22 +96,28 @@ public class McpClientApplication {
 					GetPromptResult promptResponse = mcpClient
 						.getPrompt(new GetPromptRequest("personalized-message", Map.of("name", nameValue)));
 
-					logger.info("Prompt response: {}", promptResponse);
+					logger.info("Ответ на запрос на получение промпта: {}", promptResponse);
 				} catch (Exception e) {
-					logger.error("Error getting prompt: {}", e.getMessage());
+					logger.error("Ошибка при попытке получить промпт: {}", e.getMessage());
 				}
 
-				nameCompletion = mcpClient.completeCompletion(
+                // Запрос на nameCompletion с передачей resourceReference
+                nameCompletion = mcpClient.completeCompletion(
 					new CompleteRequest(
-						new ResourceReference("user-status://{username}"), 
+						new ResourceReference("user-status://{username}"),
 						new CompleteArgument("username", "J")));
 
 				logger.info("Name completions: {}", nameCompletion.completion());
 
-				var resourceResponse = mcpClient.readResource(new ReadResourceRequest("user-status://" + nameCompletion.completion().values().get(0)));
+                // Получив completion имени юзера - указываем его в запросе на чтение ресурса
+                McpSchema.ReadResourceResult resourceResponse = mcpClient.readResource(new ReadResourceRequest("user-status://" + nameCompletion.completion().values().get(0)));
 
-				logger.info("Resource response: {}", resourceResponse);
-				
+				logger.info("Ответ на запрос на чтение ресурса: {}", resourceResponse);
+
+                String docId = "123.txt";
+
+
+                mcpClient.getPrompt(new GetPromptRequest("format", "123.txt"));
 			}
 		};
 	}

@@ -23,20 +23,26 @@ import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import io.modelcontextprotocol.spec.McpError;
 import io.modelcontextprotocol.spec.McpSchema.PromptMessage;
 import io.modelcontextprotocol.spec.McpSchema.Role;
 import io.modelcontextprotocol.spec.McpSchema.TextContent;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springaicommunity.mcp.annotation.McpArg;
 import org.springaicommunity.mcp.annotation.McpPrompt;
 import org.springaicommunity.mcp.annotation.McpResource;
 import org.springaicommunity.mcp.annotation.McpTool;
 import org.springaicommunity.mcp.annotation.McpToolParam;
 
+import org.springaicommunity.mcp.context.McpSyncRequestContext;
 import org.springframework.stereotype.Service;
 
 
 @Service
 public class DocumentProvider {
+
+    private static final Logger logger = LoggerFactory.getLogger(DocumentProvider.class);
 
 	private static final String DOCS_DIR = Paths.get(
         System.getProperty("user.dir"), "docs"
@@ -47,69 +53,101 @@ public class DocumentProvider {
 	}
 
 	@McpTool(description = "Читает содержимое документа и возвращает его в виде строки.", name = "read_doc_contents")
-	public String readDocContents(@McpToolParam String docId) {
-        Path docPath = Paths.get(getDocPath(docId));
-        if (!Files.exists(docPath)) {
-            throw new IllegalArgumentException("Doc with id " + docId + " not found");
-        }
+	public String readDocContents(McpSyncRequestContext ctx, @McpToolParam String docId) {
 
-		try {
-        	return Files.readString(docPath);
-		} catch (Exception ex) {
-			throw new RuntimeException("Failed to read the document " + docId, ex);
-		}
-	}	
-	
+        ctx.info(String.format("Был принят запрос на чтение содержимого документа %s", docId));
+        Path docPath = Paths.get(getDocPath(docId));
+
+        try {
+            if (!Files.exists(docPath)) {
+                throw new IllegalArgumentException("Документ " + docId + " не был найден");
+            }
+            return Files.readString(docPath);
+        } catch (IOException e) {
+            String errorMessage = "I/O Ошибка при операции чтения документа " + docId;
+            ctx.error(errorMessage);
+            throw new RuntimeException(errorMessage, e);
+        } catch (Exception e) {
+            ctx.error(e.getMessage());
+            throw new RuntimeException(e.getMessage());
+        }
+    }
+
 	@McpTool(description = "Редактирует документ, заменяя строку в содержимом документа новой строкой", name = "edit_document")
-	public void editDocument(@McpToolParam String docId, 
+	public void editDocument(McpSyncRequestContext ctx, @McpToolParam String docId, 
 		@McpToolParam String oldContent, 
 		@McpToolParam String newContent) {
 
+        ctx.info(String.format("Был принят запрос на редактирование документа %s", docId));
         Path docPath = Paths.get(getDocPath(docId));
-        if (!Files.exists(docPath)) {
-            throw new IllegalArgumentException("Doc with id " + docId + " not found");
+
+        try {
+            if (!Files.exists(docPath)) {
+                throw new IllegalArgumentException("Документ " + docId + " не был найден");
+            }
+            String content = Files.readString(docPath);
+            content = content.replace(oldContent, newContent);
+            Files.writeString(docPath, content);
+            ctx.info(String.format("Документ %s успешно отредактирован", docId));
+        } catch (IOException e) {
+            String errorMessage = "I/O Ошибка при редактировании документа " + docId;
+            ctx.error(errorMessage);
+            throw new RuntimeException(errorMessage, e);
+        } catch (Exception e) {
+            ctx.error(e.getMessage());
+            throw new RuntimeException(e.getMessage());
         }
-
-		try {
-        String content = Files.readString(docPath);
-        content = content.replace(oldContent, newContent);
-        Files.writeString(docPath, content);
-
-		} catch (Exception ex) {
-			throw new RuntimeException("Не удалось внести правку в документ " + docId, ex);
-		}
 	}	
 	
 	@McpResource(uri = "docs://documents", mimeType = "application/json")
-	public List<String> listDocs() {
+	public List<String> listDocs(McpSyncRequestContext ctx) {
 
-		try (Stream<Path> stream = Files.list(Paths.get(DOCS_DIR))) {
-            return stream
+        ctx.info("Был принят запрос на получение списка документов");
+        try (Stream<Path> stream = Files.list(Paths.get(DOCS_DIR))) {
+            List<String> docs = stream
                 .map(Path::getFileName)
                 .map(Path::toString)
                 .collect(Collectors.toList());
-        } catch( Exception ex) {
-			throw new RuntimeException("Не удалось составить список документов", ex);
+            ctx.info(String.format("Список документов получен успешно, всего документов: %d", docs.size()));
+            return docs;
+        } catch(IOException e) {
+            String errorMessage = "I/O Ошибка при получении списка документов";
+            ctx.error(errorMessage);
+            throw new RuntimeException(errorMessage, e);
+        } catch( Exception e) {
+            ctx.error(e.getMessage());
+			throw new RuntimeException(e.getMessage());
 		}
 	}
 
 	@McpResource(uri = "docs://documents/{docId}", mimeType = "text/plain")
-	public String fetchDoc(String docId) {
+	public String fetchDoc(McpSyncRequestContext ctx, String docId) {
+        ctx.info(String.format("Был принят запрос на чтение документа %s", docId));
         Path docPath = Paths.get(getDocPath(docId));
-        if (!Files.exists(docPath)) {
-            throw new IllegalArgumentException("Документ с id " + docId + " не был найден");
-        }
+
         try {
-			return Files.readString(docPath);
-		} catch (IOException e) {
-			throw new RuntimeException("Не удалось прочитать документ " + docId, e);
-		}
+            if (!Files.exists(docPath)) {
+                throw new IllegalArgumentException("Документ с id " + docId + " не был найден");
+            }
+            String content = Files.readString(docPath);
+            ctx.info(String.format("Документ %s успешно прочитан", docId));
+            return content;
+        } catch (IOException e) {
+            String errorMessage = "I/O Ошибка при чтении документа " + docId;
+            ctx.error(errorMessage);
+            throw new RuntimeException(errorMessage, e);
+        } catch (Exception e) {
+            ctx.error(e.getMessage());
+            throw new RuntimeException(e.getMessage());
+        }
 	}
 
 	@McpPrompt(name = "format", description = "Переписывает содержимое документа в формате Markdown.")
-	public PromptMessage format(@McpArg(name = "docId", required = true) String docId) {
+	public PromptMessage format(McpSyncRequestContext ctx, @McpArg(name = "docId", required = true) String docId) {
 
-	    var prompt = """
+        ctx.info(String.format("Был принят запрос на форматирование документа %s", docId));
+        try {
+	        var prompt = """
 			Твоя цель - переформатировать документ, чтобы он был написан с использованием синтаксиса markdown.
 
 			Id документа, который нужно переформатировать:
@@ -121,8 +159,12 @@ public class DocumentProvider {
 			Используй инструмент 'edit_document' для редактирования документа. После редактирования документа ответь финальной версией документа. Не объясняй свои изменения.
 			""".formatted(docId);			
 
-		return new PromptMessage(Role.USER, new TextContent(prompt));
-
+			ctx.info(String.format("Документ %s успешно отформатирован", docId));
+			return new PromptMessage(Role.USER, new TextContent(prompt));
+        } catch (Exception e) {
+            ctx.error(e.getMessage());
+            throw new RuntimeException(e.getMessage());
+        }
 	}
 
 

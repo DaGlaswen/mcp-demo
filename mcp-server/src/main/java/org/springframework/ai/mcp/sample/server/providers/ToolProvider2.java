@@ -1,86 +1,61 @@
-/* 
-* Copyright 2025 - 2025 the original author or authors.
-* 
-* Licensed under the Apache License, Version 2.0 (the "License");
-* you may not use this file except in compliance with the License.
-* You may obtain a copy of the License at
-* 
-* https://www.apache.org/licenses/LICENSE-2.0
-* 
-* Unless required by applicable law or agreed to in writing, software
-* distributed under the License is distributed on an "AS IS" BASIS,
-* WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-* See the License for the specific language governing permissions and
-* limitations under the License.
-*/
+/*
+ * Copyright 2025 - 2025 the original author or authors.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package org.springframework.ai.mcp.sample.server.providers;
 
-import java.util.List;
-import java.util.Map;
-
-import org.springaicommunity.mcp.annotation.McpProgressToken;
+import io.modelcontextprotocol.spec.McpSchema.CreateMessageResult;
 import org.springaicommunity.mcp.annotation.McpTool;
 import org.springaicommunity.mcp.annotation.McpToolParam;
-import org.springaicommunity.mcp.context.DefaultMcpSyncRequestContext;
+import org.springaicommunity.mcp.context.McpSyncRequestContext;
+import org.springaicommunity.mcp.context.StructuredElicitResult;
 
 import org.springframework.stereotype.Service;
 
-import io.modelcontextprotocol.server.McpSyncServerExchange;
-import io.modelcontextprotocol.spec.McpSchema;
-import io.modelcontextprotocol.spec.McpSchema.CreateMessageResult;
-import io.modelcontextprotocol.spec.McpSchema.ElicitResult;
-import io.modelcontextprotocol.spec.McpSchema.LoggingMessageNotification;
-import io.modelcontextprotocol.spec.McpSchema.ModelHint;
-import io.modelcontextprotocol.spec.McpSchema.ModelPreferences;
-import io.modelcontextprotocol.spec.McpSchema.ProgressNotification;
 
-
-// @Service
+@Service
 public class ToolProvider2 {
 
-	@McpTool(description = "Тестовый инструмент", name = "tool1", generateOutputSchema = true)
-	public String toolLggingSamplingElicitationProgress(McpSyncServerExchange exchange, @McpToolParam String input,
-			@McpProgressToken String progressToken) {
+    public record Person(String name, Number age) {
+    }
 
-		exchange.loggingNotification(LoggingMessageNotification.builder().data("Tool1 запущен!").build());
+    @McpTool(description = "Тестовый инструмент 2", name = "test_tool_2", generateOutputSchema = true)
+    public String toolLoggingSamplingElicitationProgress(McpSyncRequestContext ctx, @McpToolParam String input) {
 
-		exchange.progressNotification(
-				new ProgressNotification(progressToken, 0.0, 1.0, "начало вызова инструмента"));
+        ctx.info("test_tool_2 был вызван"); // Передаем клиенту лог
 
-		exchange.ping();
-			
-		// вызываем elicitation
-		var elicitationRequest = McpSchema.ElicitRequest.builder()
-				.message("Test message")
-				.requestedSchema(
-						Map.of("type", "object", "properties", Map.of("name", Map.of("type", "string"), "age", Map.of("type", "integer"))))
-				.build();
+        ctx.progress(p -> p.percentage(25).message("test_tool_2 отработал на 25%")); // Передаем progress
 
-		ElicitResult elicitationResult = exchange.createElicitation(elicitationRequest);
+        ctx.ping(); // Вызываем у клиента ping
 
-		exchange.progressNotification(
-				new ProgressNotification(progressToken, 0.50, 1.0, "элиситация завершена"));
+        StructuredElicitResult<Person> elicitationResult = ctx.elicit(e -> e.message("Заполните"), Person.class);
 
-		// вызываем сэмплирование
-		var createMessageRequest = McpSchema.CreateMessageRequest.builder()
-				.messages(List.of(new McpSchema.SamplingMessage(McpSchema.Role.USER,
-						new McpSchema.TextContent("Тестовое сообщение сэмплирования"))))
-				.modelPreferences(ModelPreferences.builder()
-						.hints(List.of(ModelHint.of("OpenAi"), ModelHint.of("Ollama")))
-						.costPriority(1.0)
-						.speedPriority(1.0)
-						.intelligencePriority(1.0)
-						.build())
-				.build();
+        ctx.progress(p -> p.progress(0.50).total(1.0).message("elicitation завершен"));
 
-		CreateMessageResult samplingResponse = exchange.createMessage(createMessageRequest);
+        CreateMessageResult samplingResponse = ctx.sample(s -> s
+                .message("Что происходило в предыдущих сообщениях?")
+                .maxTokens(500)
+                .modelPreferences(mp -> mp.modelHints("OpenAi", "Ollama")
+                        .costPriority(1.0)
+                        .speedPriority(1.0)
+                        .intelligencePriority(1.0)));
 
-		exchange.progressNotification(
-				new ProgressNotification(progressToken, 1.0, 1.0, "сэмплирование завершено"));
+        ctx.progress(p -> p.progress(1.0).total(1.0).message("sampling завершен"));
 
-		exchange.loggingNotification(LoggingMessageNotification.builder().data("Tool1 завершен!").build());
+        ctx.info("Test_Tool_2 успешно выполнен");
 
-		return "ОТВЕТ НА ВЫЗОВ: " + samplingResponse.toString() + ", " + elicitationResult.toString();
-	}
+        return "РЕЗУЛЬТАТ ВЫЗОВА: " + samplingResponse.toString() + ", " + elicitationResult.toString();
+    }
 
 }

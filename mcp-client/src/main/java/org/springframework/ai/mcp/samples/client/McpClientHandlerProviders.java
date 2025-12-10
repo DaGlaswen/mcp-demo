@@ -10,6 +10,8 @@ import org.springaicommunity.mcp.annotation.McpProgress;
 import org.springaicommunity.mcp.annotation.McpSampling;
 import org.springaicommunity.mcp.context.StructuredElicitResult;
 
+import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 
 import io.modelcontextprotocol.spec.McpSchema;
@@ -24,18 +26,24 @@ public class McpClientHandlerProviders {
 
 	private static final Logger logger = LoggerFactory.getLogger(McpClientHandlerProviders.class);
 
-	/**
-	 * Handles progress notifications for the client identified by {@code clientId = "server1"}.
+    private final ChatClient chatClient;
+
+    public McpClientHandlerProviders(@Qualifier("chatClientWithMemory") ChatClient chatClient) {
+        this.chatClient = chatClient;
+    }
+
+    /**
+	 * Обрабатывает уведомления о прогрессе для клиента, идентифицированного по {@code clientId = "server1"}.
 	 * <br>
-	 * The {@code clientId} is configured via application properties, for example:
+	 * {@code clientId} настраивается через свойства приложения, например:
 	 * <ul>
 	 *   <li>{@code spring.ai.mcp.client.sse.connections.server1.url=...}</li>
 	 *   <li>{@code spring.ai.mcp.client.streamable-http.connections.server1.url=...}</li>
 	 * </ul>
-	 * 
-	 * The handler is assigned only to the client with ID "server1".
 	 *
-	 * @param progressNotification the progress notification received from the server
+	 * Обработчик назначен только клиенту с ID "server1".
+	 *
+	 * @param progressNotification уведомление о прогрессе, полученное от сервера
 	 */
 	@McpProgress(clients = "server1")
 	public void progressHandler(ProgressNotification progressNotification) {
@@ -56,8 +64,10 @@ public class McpClientHandlerProviders {
 		String userPrompt = ((McpSchema.TextContent) llmRequest.messages().get(0).content()).text();
 		String modelHint = llmRequest.modelPreferences().hints().get(0).name();
 
-		return CreateMessageResult.builder()
-				.content(new McpSchema.TextContent("Response " + userPrompt + " with model hint " + modelHint))
+        String content = chatClient.prompt(userPrompt).call().content();
+
+        return CreateMessageResult.builder()
+				.content(new McpSchema.TextContent(content))
 				.build();
 	}
 

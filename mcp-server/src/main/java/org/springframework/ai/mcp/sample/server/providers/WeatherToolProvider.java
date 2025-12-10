@@ -26,13 +26,13 @@ import org.springframework.web.client.RestClient;
 
 
 @Service
-public class ToolProvider {
+public class WeatherToolProvider {
 
-	private static final Logger logger = org.slf4j.LoggerFactory.getLogger(ToolProvider.class);
+	private static final Logger logger = org.slf4j.LoggerFactory.getLogger(WeatherToolProvider.class);
 
 	private final RestClient restClient;
 
-	public ToolProvider() {
+	public WeatherToolProvider() {
 		this.restClient = RestClient.create();
 	}
 

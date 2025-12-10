@@ -19,7 +19,9 @@ spring:
 
 logging:
   file:
-    name: ./model-context-protocol/mcp-annotations/mcp-annotations-server/target/server.log
+    name: /tmp/my-mcp-server.log
+  pattern:
+    console: "%nopex"
 
-server:
-  port: 8080
+#server:
+#  port: 8080
