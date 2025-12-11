@@ -1,27 +1,22 @@
 spring:
   main:
-#    web-application-type: none
+    web-application-type: none
     banner-mode: off
   ai:
     mcp:
       server:
+        enabled: true
         name: my-mcp-server
         version: 0.0.1
-        protocol: STREAMABLE
-        stdio: false
-        type: SYNC
-
-# NOTE: You must disable the banner and the console logging
-# to allow the STDIO transport to work !!!
-# logging.pattern.console:
-
-# spring.ai.mcp.server.protocol: STATELESS
+#        protocol: STDIO
+        stdio: true
+#        type: SYNC
 
 logging:
   file:
-    name: /tmp/my-mcp-server.log
+    name: my-mcp-server.log
   pattern:
     console: "%nopex"
 
-#server:
-#  port: 8080
+server:
+  port: 9998
